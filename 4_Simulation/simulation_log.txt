@@ -1,0 +1,71 @@
+8-bit CISC calculator - simulation log (Icarus Verilog 12.0)
+
+===== tb_alu
+ADD 7F+01 = 80  Z=0 N=1 C=0 V=1 (expect 80, V=1)
+SUB 05-09 = fc  Z=0 N=1 C=1 V=0 (expect FC, C=1 borrow)
+ADD FF+01 = 00  Z=1 N=0 C=1 V=0 (expect 00, Z=1 C=1)
+ALU TEST PASSED (327680 checks)
+tb_alu.v:36: $finish called at 327695000 (1ps)
+
+===== tb_keypad
+key 00000000 : code 00  OK
+key 00000001 : code 01  OK
+key 00000002 : code 02  OK
+key 00000003 : code 03  OK
+key 00000004 : code 04  OK
+key 00000005 : code 05  OK
+key 00000006 : code 06  OK
+key 00000007 : code 07  OK
+key 00000008 : code 08  OK
+key 00000009 : code 09  OK
+key 0000000a : code 0a  OK
+key 0000000b : code 0b  OK
+key 0000000c : code 0c  OK
+key 0000000d : code 0d  OK
+key 0000000e : code 0e  OK
+key 0000000f : code 0f  OK
+key 00000010 : code 10  OK
+key 00000011 : code 11  OK
+key 00000012 : code 12  OK
+key 00000013 : code 13  OK
+short glitch rejected  OK
+KEYPAD TEST PASSED
+tb_keypad.v:64: $finish called at 52470000 (1ps)
+
+===== tb_cpu
+ADD imm          M[900] = 38  OK
+SUB dir          M[901] = 13  OK
+MUL imm (lo)     M[902] = 9c  OK
+MUL ind (lo)     M[903] = db  OK
+MUL ind (hi B)   M[904] = 24  OK
+SUB borrow+NEG   M[905] = 04  OK
+AND/OR/STA ind   M[906] = 35  OK
+PUSH/POP         M[907] = 77  OK
+CALL/RET         M[908] = 5a  OK
+JC/JN/JZ flags   M[90f] = aa  OK
+reset: PC=000 A=00 SP=bff  OK
+CPU ISA TEST PASSED
+tb_cpu.v:51: $finish called at 2515000 (1ps)
+
+===== tb_top
+TEST 1: 12 + 34 =
+  display = "0046"   OK
+TEST 2: FF + 01 =  (carry)
+  display = "0100"   OK
+TEST 3: 05 - 09 =  (negative)
+  display = "-004"   OK
+TEST 4: A7 - 2C =
+  display = "007b"   OK
+TEST 5: FF x FF =
+  display = "FE01"   OK
+TEST 6: 1D x 0C =
+  display = "015C"   OK
+TEST 7: interrupts
+  timer ISR ran: TICKS 13 -> 14   OK
+TEST 8: reset in the middle of typing
+  display = "0078"   OK
+  display = "0000"   OK
+  display = "0005"   OK
+interrupts taken: INT0 (keypad) = 46, INT1 (timer) = 16
+SYSTEM TEST PASSED
+tb_top.v:114: $finish called at 261600000 (1ps)

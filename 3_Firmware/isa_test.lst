@@ -1,0 +1,65 @@
+                ; isa_test.asm
+                ; Test program for the instruction set. Goes through all the addressing
+                ; modes, the ALU flags, MUL, the stack and CALL/RET. Every result is stored
+                ; in SRAM starting at 0x900 and tb_cpu.v checks them after HLT.
+                
+                .equ R      0x900          ; results go here
+                .equ PTR    0x880          ; pointer for testing indirect mode
+                .equ DATA   0x890
+                
+                        .org 0x000
+000: 32 20 00           JMP  START
+                        .org 0x020
+020: 05 25      START:  LDA  #0x25         ; immediate
+022: 0A 90 08           STA  DATA          ; direct write, M[890] = 25
+025: 05 90              LDA  #0x90
+027: 0A 80 08           STA  PTR           ; pointer low = 90
+02A: 05 08              LDA  #0x08
+02C: 0A 81 08           STA  PTR+1         ; pointer high = 08, so pointer is 0x890
+02F: 07 80 08           LDA  (PTR)         ; indirect read, A = 25
+032: 0D 13              ADD  #0x13         ; A = 38
+034: 0A 00 09           STA  R             ; R0 = 38
+037: 12 90 08           SUB  DATA          ; 38 - 25 = 13
+03A: 0A 01 09           STA  R+1           ; R1 = 13
+03D: 05 0C              LDA  #0x0C
+03F: 15 0D              MUL  #0x0D         ; 0C x 0D = 009C
+041: 0A 02 09           STA  R+2           ; R2 = 9C
+044: 05 FF              LDA  #0xFF
+046: 17 80 08           MUL  (PTR)         ; FF x 25 = 24DB, operand through the pointer
+049: 0A 03 09           STA  R+3           ; R3 = DB
+04C: 2C                 TBA
+04D: 0A 04 09           STA  R+4           ; R4 = 24
+050: 05 05              LDA  #0x05
+052: 11 09              SUB  #0x09         ; 05 - 09 = FC and borrow is set
+054: 3A 5A 00           JC   NEGOK
+057: 32 8B 00           JMP  FAIL
+05A: 24         NEGOK:  NEG                ; gives 04
+05B: 0A 05 09           STA  R+5           ; R5 = 04
+05E: 05 F0              LDA  #0xF0
+060: 19 3C              AND  #0x3C         ; 30
+062: 1D 05              OR   #0x05         ; 35
+064: 0B 80 08           STA  (PTR)         ; indirect write, M[890] = 35
+067: 06 90 08           LDA  DATA
+06A: 0A 06 09           STA  R+6           ; R6 = 35
+06D: 05 77              LDA  #0x77
+06F: 4C                 PUSH
+070: 05 00              LDA  #0x00
+072: 50                 POP                ; A should be 77 again
+073: 0A 07 09           STA  R+7           ; R7 = 77
+076: 42 97 00           CALL SUBR          ; comes back with A = 5A
+079: 0A 08 09           STA  R+8           ; R8 = 5A
+07C: 05 7F              LDA  #0x7F
+07E: 0D 01              ADD  #0x01         ; 80, signed overflow and N = 1
+080: 3E 86 00           JN   NOK
+083: 32 8B 00           JMP  FAIL
+086: 21 80      NOK:    CMP  #0x80
+088: 36 91 00           JZ   PASS
+08B: 05 EE      FAIL:   LDA  #0xEE
+08D: 0A 0F 09           STA  R+15
+090: 5C                 HLT
+091: 05 AA      PASS:   LDA  #0xAA
+093: 0A 0F 09           STA  R+15          ; R15 = AA means all the branches worked
+096: 5C                 HLT
+                
+097: 05 5A      SUBR:   LDA  #0x5A
+099: 44                 RET

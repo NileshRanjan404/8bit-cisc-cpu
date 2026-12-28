@@ -1,0 +1,158 @@
+                ; program.asm
+                ; Firmware for the hex calculator, this is what sits in the flash ROM.
+                ;
+                ; How to use it:
+                ;   type up to 2 hex digits for the first number, press + - or x,
+                ;   type up to 2 hex digits for the second number, then press =.
+                ;   The answer shows on the 4 digits.
+                ;     ADD gives 000 to 1FE
+                ;     SUB gives -FF to +FF (minus sign on the left digit)
+                ;     MUL gives 0000 to FE01
+                ;   After that any key clears it and you can start again.
+                ;
+                ; Keys come in through INT0 (keypad interrupt). INT1 is the timer, it just
+                ; counts ticks but it also wakes the CPU up from HLT.
+                
+                ; I/O ports
+                .equ KEY_DATA   0xC00
+                .equ KEY_STAT   0xC01
+                .equ DISP_LO    0xC02
+                .equ DISP_HI    0xC03
+                .equ DISP_CTRL  0xC04
+                ; variables in SRAM
+                .equ OPA        0x800      ; first number
+                .equ OPB        0x801      ; second number
+                .equ OPC        0x802      ; which operator (10h = +, 11h = -, 12h = x)
+                .equ KEYBUF     0x803      ; last key the ISR got
+                .equ KEYFLG     0x804      ; set to 1 when there is a new key
+                .equ TICKS      0x805      ; timer interrupt count
+                .equ CUR        0x806      ; number currently being typed
+                .equ TMP        0x807      ; scratch
+                ; key codes for the operator keys
+                .equ K_ADD      0x10
+                .equ K_SUB      0x11
+                .equ K_MUL      0x12
+                .equ K_EQU      0x13
+                
+                ; vector table
+                        .org 0x000
+000: 32 10 00           JMP  MAIN               ; reset
+003: 00                 NOP
+                        .org 0x004
+004: 32 DE 00           JMP  ISR_KEY            ; INT0, keypad
+007: 00                 NOP
+                        .org 0x008
+008: 32 EC 00           JMP  ISR_TMR            ; INT1, timer
+                
+                ; main program
+                        .org 0x010
+010: 05 00      MAIN:   LDA  #0
+012: 0A 04 08           STA  KEYFLG
+015: 0A 05 08           STA  TICKS
+018: 54                 EI                      ; turn interrupts on
+                
+019: 05 00      NEWCALC: LDA #0                 ; clear the number and the display
+01B: 0A 06 08           STA  CUR
+01E: 0A 02 0C           STA  DISP_LO
+021: 0A 03 0C           STA  DISP_HI
+024: 0A 04 0C           STA  DISP_CTRL
+                
+027: 42 CB 00   LOOP_A: CALL GETKEY             ; key code comes back in A
+02A: 21 10              CMP  #K_ADD
+02C: 3A 55 00           JC   DIG_A              ; less than 10h means it is a hex digit
+02F: 21 13              CMP  #K_EQU
+031: 36 27 00           JZ   LOOP_A             ; = pressed before any operator, just ignore it
+034: 0A 02 08           STA  OPC                ; save the operator
+037: 06 06 08           LDA  CUR
+03A: 0A 00 08           STA  OPA                ; first number is done
+03D: 05 00              LDA  #0
+03F: 0A 06 08           STA  CUR
+042: 0A 02 0C           STA  DISP_LO
+                
+045: 42 CB 00   LOOP_B: CALL GETKEY
+048: 21 10              CMP  #K_ADD
+04A: 3A 5B 00           JC   DIG_B              ; digit
+04D: 21 13              CMP  #K_EQU
+04F: 36 61 00           JZ   EQUALS
+052: 32 45 00           JMP  LOOP_B             ; another operator key, ignore
+                
+055: 42 B9 00   DIG_A:  CALL SHIFTIN
+058: 32 27 00           JMP  LOOP_A
+05B: 42 B9 00   DIG_B:  CALL SHIFTIN
+05E: 32 45 00           JMP  LOOP_B
+                
+                ; = was pressed, work out which operation to do
+061: 06 06 08   EQUALS: LDA  CUR
+064: 0A 01 08           STA  OPB
+067: 06 02 08           LDA  OPC
+06A: 21 10              CMP  #K_ADD
+06C: 36 84 00           JZ   DO_ADD
+06F: 21 11              CMP  #K_SUB
+071: 36 9B 00           JZ   DO_SUB
+                
+074: 06 00 08   DO_MUL: LDA  OPA                ; {B,A} = OPA x OPB, only one instruction needed
+077: 16 01 08           MUL  OPB
+07A: 0A 02 0C           STA  DISP_LO
+07D: 2C                 TBA
+07E: 0A 03 0C           STA  DISP_HI
+081: 32 B3 00           JMP  DONE
+                
+084: 06 00 08   DO_ADD: LDA  OPA
+087: 0E 01 08           ADD  OPB
+08A: 0A 02 0C           STA  DISP_LO            ; STA leaves the flags alone so carry is still valid
+08D: 3A 93 00           JC   ADD_CY
+090: 32 B3 00           JMP  DONE
+093: 05 01      ADD_CY: LDA  #1                 ; carry is the 9th bit of the answer
+095: 0A 03 0C           STA  DISP_HI
+098: 32 B3 00           JMP  DONE
+                
+09B: 06 00 08   DO_SUB: LDA  OPA
+09E: 12 01 08           SUB  OPB
+0A1: 3A AA 00           JC   SUB_NEG            ; borrow means the answer is negative
+0A4: 0A 02 0C           STA  DISP_LO
+0A7: 32 B3 00           JMP  DONE
+0AA: 24         SUB_NEG: NEG                    ; take 2's complement to get the size of it
+0AB: 0A 02 0C           STA  DISP_LO
+0AE: 05 01              LDA  #1
+0B0: 0A 04 0C           STA  DISP_CTRL          ; put the minus sign on the left digit
+                
+0B3: 42 CB 00   DONE:   CALL GETKEY             ; wait for any key, then start over
+0B6: 32 19 00           JMP  NEWCALC
+                
+                ; SHIFTIN: CUR = (CUR << 4) | digit, the digit is in A when this is called
+0B9: 0A 07 08   SHIFTIN: STA TMP
+0BC: 06 06 08           LDA  CUR
+0BF: 15 10              MUL  #0x10              ; no shift instruction, so multiply by 16 instead
+0C1: 1E 07 08           OR   TMP
+0C4: 0A 06 08           STA  CUR
+0C7: 0A 02 0C           STA  DISP_LO            ; show the number as it is typed
+0CA: 44                 RET
+                
+                ; GETKEY: waits for a key and returns its code in A
+0CB: 06 04 08   GETKEY: LDA  KEYFLG
+0CE: 36 DA 00           JZ   GK_WAIT
+0D1: 05 00              LDA  #0
+0D3: 0A 04 08           STA  KEYFLG
+0D6: 06 03 08           LDA  KEYBUF
+0D9: 44                 RET
+0DA: 5C         GK_WAIT: HLT                    ; sleep till INT0 or INT1 comes
+0DB: 32 CB 00           JMP  GETKEY
+                
+                ; interrupt routines
+                
+                ; INT0, keypad. Reading KEY_DATA also clears the interrupt request.
+0DE: 4C         ISR_KEY: PUSH                   ; save A, the hardware already saved PC and flags
+0DF: 06 00 0C           LDA  KEY_DATA
+0E2: 0A 03 08           STA  KEYBUF
+0E5: 05 01              LDA  #1
+0E7: 0A 04 08           STA  KEYFLG
+0EA: 50                 POP
+0EB: 48                 RETI
+                
+                ; INT1, timer. Just adds 1 to TICKS.
+0EC: 4C         ISR_TMR: PUSH
+0ED: 06 05 08           LDA  TICKS
+0F0: 0D 01              ADD  #1
+0F2: 0A 05 08           STA  TICKS
+0F5: 50                 POP
+0F6: 48                 RETI
