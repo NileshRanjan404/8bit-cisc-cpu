@@ -1,8 +1,14 @@
 # 8-bit CISC Microprocessor & Hexadecimal Calculator (Verilog)
 
-**Nilesh Ranjan Bharti** · November 2026
+**Nilesh Ranjan Bharti** · Individual project for EE224, IIT Bombay · November 2026
 
 An 8-bit accumulator-based CISC processor written in Verilog. It runs a calculator program from Flash ROM: you type hex numbers on a keypad, and it adds, subtracts (with signed results) and multiplies them, showing the answer on a 4-digit seven-segment display.
+
+The design is verified in simulation with Icarus Verilog. Below, the full system computes FF × FF = FE01, read from the display pins:
+
+![Simulated display output showing FE01](4_Simulation/waveform_images/w7_display.png)
+
+**Try it:** install Icarus Verilog, then run `./run_all.sh` to build the design and run all four testbenches ([details](#12-how-to-run)).
 
 | | |
 |---|---|
@@ -14,6 +20,7 @@ An 8-bit accumulator-based CISC processor written in Verilog. It runs a calculat
 | Interrupts | 2 vectored, prioritised (keypad INT0, timer INT1) |
 | Memory | 2 KB Flash ROM + 1 KB SRAM + 5 memory-mapped I/O ports |
 | I/O | 5×4 keypad (debounced), 4-digit common-cathode 7-segment display |
+| Code size | About 700 lines of Verilog in 5 source files (11 modules), plus 280 lines of testbenches |
 | Verification | 4 self-checking testbenches, all passing (327,680 ALU checks) |
 | Tools | Verilog-2005, Icarus Verilog, GTKWave, Python |
 | Report | [Handwritten design report (PDF)](docs/report.pdf) |
@@ -175,7 +182,7 @@ A single Moore FSM (20 states) sequences fetch, decode, operand fetch and execut
 | Address | Device | Contents |
 |---|---|---|
 | 000–00A | Flash ROM | Vectors: reset 000, INT0 004, INT1 008 |
-| 010–0F6 | Flash ROM | Calculator program (247 bytes) |
+| 010–0F6 | Flash ROM | Calculator program (247 bytes used, counting from 000) |
 | 0F7–7FF | Flash ROM (2 KB) | Free |
 | 800–807 | SRAM | Variables: OPA, OPB, OPC, KEYBUF, KEYFLG, TICKS, CUR, TMP |
 | BFA–BFF | SRAM (1 KB) | Stack, grows down from BFF |
@@ -217,7 +224,6 @@ Rows are driven low one at a time, and columns are read through pull-ups. A scan
 
 Seven-segment codes (gfedcba): 0 `0111111` · 1 `0000110` · 2 `1011011` · 3 `1001111` · 4 `1100110` · 5 `1101101` · 6 `1111101` · 7 `0000111` · 8 `1111111` · 9 `1101111` · A `1110111` · b `1111100` · C `0111001` · d `1011110` · E `1111001` · F `1110001` · minus `1000000`
 
-![Display FE01](4_Simulation/waveform_images/w7_display.png)
 ![Signed result](4_Simulation/waveform_images/w8_signed.png)
 
 ## 9. Timing
@@ -250,7 +256,7 @@ Digit entry uses `MUL #0x10` to shift the current number left by 4 bits. The ful
 
 | Testbench | Covers | Result |
 |---|---|---|
-| `tb_alu` | all 256 × 256 input pairs for ADD, SUB, AND, OR, NEG with flags | ✅ 327,680 checks |
+| `tb_alu` | all 256 × 256 input pairs for ADD, SUB, AND, OR and NEG results, plus Z and C for ADD, C and N for SUB | ✅ 327,680 checks |
 | `tb_keypad` | all 20 keys with contact bounce; short glitch rejected | ✅ |
 | `tb_cpu` | all addressing modes, memory read/write, stack, CALL/RET, jumps, reset | ✅ |
 | `tb_top` | full calculator: keypad → interrupt → firmware → display pins | ✅ |
@@ -277,7 +283,7 @@ The full simulation output is in [`4_Simulation/simulation_log.txt`](4_Simulatio
 
 ## 12. How to run
 
-Install [Icarus Verilog](https://bleyer.org/icarus/) (includes GTKWave on Windows), then:
+Install Icarus Verilog: `sudo apt install iverilog` on Ubuntu, `brew install icarus-verilog` on macOS, or the [Windows installer](https://bleyer.org/icarus/) (includes GTKWave). Then:
 
 ```bash
 ./run_all.sh      # Linux / macOS
